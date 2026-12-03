@@ -1,20 +1,177 @@
-<html>
-    <head>
-        <title>Keystroke Dynamics</title>
-        <link rel="stylesheet" href="main.css">
-        <link href="https://fonts.googleapis.com/css?family=Montserrat|Poppins:700" rel="stylesheet">
-    </head>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keyprint — your typing has a fingerprint</title>
+  <meta name="description" content="Keyprint learns the rhythm of how you type and checks whether it's really you. A 30-second, in-browser demo of keystroke dynamics.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='8' width='7' height='16' rx='2' fill='%23D97757'/%3E%3Crect x='12' y='8' width='4' height='16' rx='2' fill='%23141413'/%3E%3Crect x='19' y='8' width='11' height='16' rx='2' fill='%23D97757'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="wordmark" href="#top" aria-label="Keyprint home">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Keyprint
+      </a>
+      <nav>
+        <a href="#how">How it works</a>
+        <a href="https://github.com/rahul-sahu/keystroke-dynamics">GitHub</a>
+      </nav>
+    </div>
+  </header>
 
-    <body>
-            <p class="banner" style="text-align:center">Keystroke Dynamics</p>
-            <div class="first">
-                        <h1> What is Keystroke Dynamics?</h1>
-                        <p style="color:gray;">Keystroke dynamics are the patterns or rhythm of how user types. In simple words it is the digital handwriting of a person.</p>
-                        <button onclick="location.href='test.html';">Try Now</button> <button onclick="location.href='#page';">Know More</button>
-            </div>
+  <main id="top">
+    <section class="hero wrap">
+      <p class="eyebrow">Keystroke dynamics</p>
+      <h1>Your typing has a fingerprint.</h1>
+      <p class="lede">
+        How long you hold each key, and the tiny pauses between them, form a rhythm
+        that's surprisingly personal. Keyprint learns yours from a few tries,
+        then checks whether the next person typing is really you.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#demo">Try it — about 30 seconds</a>
+        <span class="note"><span class="dot" aria-hidden="true"></span>Runs in your browser. Nothing you type leaves this page.</span>
+      </div>
+    </section>
 
-            <div id="page" class="page">
-               
+    <section id="demo" class="wrap" aria-labelledby="demo-title">
+      <h2 id="demo-title" class="sr-only">Demo</h2>
+      <div class="card demo">
+        <ol class="steps" role="list">
+          <li class="step" data-step="1"><span class="num">1</span><span>Teach it your rhythm</span></li>
+          <li class="step" data-step="2"><span class="num">2</span><span>Check it's you</span></li>
+          <li class="step" data-step="3"><span class="num">3</span><span>Try to fool it</span></li>
+        </ol>
+
+        <div class="demo-body">
+          <div class="prompt">
+            <h3 id="prompt-title"></h3>
+            <p id="prompt-text" class="muted"></p>
+          </div>
+
+          <div class="phrase-row">
+            <label for="typing" class="sr-only">Type the phrase</label>
+            <input id="typing" class="typing" type="text" autocomplete="off" autocorrect="off"
+                   autocapitalize="off" spellcheck="false" enterkeyhint="done">
+            <button id="submit" class="btn btn-primary" type="button">Enter ↵</button>
+          </div>
+
+          <div class="meta-row">
+            <div id="progress" class="progress" aria-hidden="true"></div>
+            <div class="meta-links">
+              <button id="change-phrase" class="link" type="button">Use my own phrase</button>
+              <button id="reset" class="link" type="button" hidden>Start over</button>
             </div>
-    </body>
+          </div>
+
+          <form id="phrase-form" class="phrase-form" hidden>
+            <label for="phrase-input">Your phrase <span class="muted">(6–30 characters — don't use a real password)</span></label>
+            <div class="phrase-row">
+              <input id="phrase-input" class="typing" type="text" maxlength="30" autocomplete="off" spellcheck="false">
+              <button class="btn" type="submit">Use this</button>
+            </div>
+          </form>
+
+          <p id="message" class="message" role="status" aria-live="polite"></p>
+
+          <div id="result" class="result" hidden>
+            <div class="score"><span id="score-num">0</span><span class="pct">%</span></div>
+            <div>
+              <p id="verdict" class="verdict"></p>
+              <p id="verdict-detail" class="muted small"></p>
+            </div>
+          </div>
+
+          <figure class="rhythm">
+            <figcaption>
+              <span id="chart-title">Your rhythm</span>
+              <span class="legend muted small">
+                Each block is one key. <b>Width</b> = how long you held it.
+                <b>Gaps</b> = time before the next key.
+              </span>
+            </figcaption>
+            <svg id="chart" role="img" aria-label="Timing of each keystroke"></svg>
+          </figure>
+
+          <div class="actions">
+            <button id="next" class="btn btn-primary" type="button" hidden></button>
+          </div>
+
+          <ul id="log" class="log" hidden></ul>
+
+          <p id="touch-note" class="muted small touch-note" hidden>
+            Tip: on-screen keyboards hide how long keys are held, so this works best with a physical keyboard.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="wrap how">
+      <h2>How it works</h2>
+      <p class="lede small-lede">Three ideas, no magic.</p>
+
+      <div class="grid3">
+        <div class="item">
+          <span class="num">1</span>
+          <h3>Measure</h3>
+          <p>Every keystroke gives two timings: <b>dwell time</b>, how long the key is held down, and <b>flight time</b>, the gap until the next key is pressed.</p>
+          <svg class="diagram" viewBox="0 0 260 90" aria-hidden="true">
+            <rect x="10" y="30" width="70" height="26" rx="5" class="k"/>
+            <text x="45" y="48" class="kt">K</text>
+            <rect x="130" y="30" width="50" height="26" rx="5" class="k"/>
+            <text x="155" y="48" class="kt">P</text>
+            <line x1="10" y1="72" x2="80" y2="72" class="dim"/>
+            <text x="45" y="86" class="dt">dwell</text>
+            <line x1="10" y1="16" x2="130" y2="16" class="dim accent"/>
+            <text x="70" y="11" class="dt accent-t">flight</text>
+          </svg>
+        </div>
+        <div class="item">
+          <span class="num">2</span>
+          <h3>Learn</h3>
+          <p>From your five tries, Keyprint averages each timing and notes how much it naturally wobbles. Steady keys count for more; jittery ones count for less.</p>
+        </div>
+        <div class="item">
+          <span class="num">3</span>
+          <h3>Compare</h3>
+          <p>A new attempt is scored by how far each timing lands from your average, measured against your own wobble. Close enough, and it's you.</p>
+        </div>
+      </div>
+
+      <div class="two">
+        <div>
+          <h3>Where it's used</h3>
+          <ul class="plain">
+            <li><b>Fraud checks.</b> Banks quietly compare how you type a login with how you usually do.</li>
+            <li><b>Continuous sign-in.</b> Systems can notice when a different person takes over a session.</li>
+            <li><b>Bot and agent detection.</b> Scripts and AI agents type with a rhythm that doesn't look like yours.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>What it can't do</h3>
+          <ul class="plain">
+            <li>Your rhythm changes when you're tired, injured, or on a different keyboard.</li>
+            <li>Five samples are enough for a demo, not for real security.</li>
+            <li>It works best as a quiet second signal alongside a password, not instead of one.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>Built by <a href="https://rahul-sahu.github.io">Rahul Sahu</a></span>
+      <span class="muted">Scoring: scaled Manhattan distance (Killourhy &amp; Maxion, 2009)</span>
+    </div>
+  </footer>
+
+  <script src="model.js"></script>
+  <script src="app.js"></script>
+</body>
 </html>
