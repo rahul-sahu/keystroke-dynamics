@@ -10,7 +10,7 @@ Runs entirely in your browser. Nothing you type is sent or stored.
 
 ## Try it
 
-1. **Teach it your rhythm.** Type `open sesame` five times at your normal pace (or pick your own phrase).
+1. **Teach it your rhythm.** Type any phrase you like (6 to 30 characters) five times at your normal pace.
 2. **Check it's you.** Type it once more and get a match score.
 3. **Try to fool it.** Hand the keyboard to a friend, or type slower, faster, or with one finger.
 
