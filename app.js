@@ -240,7 +240,7 @@
     });
     $('prompt-title').textContent = STEP_COPY[s].title;
     $('prompt-text').innerHTML = STEP_COPY[s].text();
-    input.placeholder = state.phrase || 'type anything\u2026';
+    input.placeholder = state.phrase || 'Type anything, e.g. \u201cJust do it\u201d';
 
     // progress
     var prog = $('progress');
