@@ -19,15 +19,19 @@
   };
   var rec = freshRecording();
 
-  function freshRecording() { return { keys: [], tainted: false }; }
+  function freshRecording() { return { keys: [], ops: [], tainted: false }; }
 
   /* ---------- Recording keystrokes ---------- */
 
   input.addEventListener('keydown', function (e) {
     if (e.isComposing) return;
     if (e.key === 'Enter') { e.preventDefault(); submit(); return; }
-    if (e.key === 'Backspace' || e.key === 'Delete' || /^(Arrow|Home|End|Page)/.test(e.key)) {
-      if (input.value.length) rec.tainted = true;
+    if (e.key === 'Backspace') {
+      if ((e.metaKey || e.ctrlKey || e.altKey) && input.value.length) rec.tainted = true;
+      return;                                         // the deletion itself is logged by 'input'
+    }
+    if (e.key === 'Delete' || /^(Arrow|Home|End|Page)/.test(e.key)) {
+      if (input.value.length) rec.tainted = true;     // moving the cursor makes the edit unreadable
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) {
@@ -40,7 +44,9 @@
     if (e.key !== 'Unidentified' && e.key !== 'Process') setTouchNote(false);
     else setTouchNote(true);
     if (rec.keys.length === 0 && input.value.length > 0) rec.tainted = true;
-    rec.keys.push({ down: e.timeStamp, up: null, code: e.code || '' });
+    var key = { down: e.timeStamp, up: null, code: e.code || '', ch: e.key.length === 1 ? e.key : null };
+    rec.keys.push(key);
+    rec.ops.push({ key: key });
     clearMessage();
     redraw();
   });
@@ -55,55 +61,102 @@
 
   input.addEventListener('input', function (e) {
     var t = e.inputType || 'insertText';
-    if (t !== 'insertText' && t !== 'insertCompositionText') rec.tainted = true;
+    if (t === 'deleteContentBackward') rec.ops.push({ bs: true });
+    else if (t === 'insertText' || t === 'insertCompositionText') {
+      if (e.data && e.data.length === 1) {            // on-screen keyboards don't say which key it was
+        for (var i = rec.keys.length - 1; i >= 0; i--) {
+          if (rec.keys[i].ch === null) { rec.keys[i].ch = e.data; break; }
+        }
+      }
+    } else rec.tainted = true;
     if (input.value === '') { rec = freshRecording(); redraw(); }   // cleared: clean restart
   });
 
   input.addEventListener('paste', function () { rec.tainted = true; });
   $('submit').addEventListener('click', function () { submit(); input.focus(); });
 
-  function problemWith(value) {
-    var p = state.phrase || value;
-    if (!value) return state.phrase ? 'Type the phrase first, then press Enter.' : 'Type any phrase first, then press Enter.';
-    if (!state.phrase && (value.trim().length < 6 || value.length > 30)) return 'Pick something between 6 and 30 characters.';
-    if (value !== p) {
-      return value.toLowerCase() === p.toLowerCase()
-        ? 'Almost — check the capital letters and type it exactly as shown.'
-        : 'That didn’t match “' + p + '”. Give it another go.';
-    }
-    if (rec.tainted) return 'Looks like a typo got fixed along the way. Type it in one clean go.';
-    if (rec.keys.length !== p.length) return 'Some keystrokes were missed. Try once more.';
-    for (var i = 1; i < rec.keys.length; i++) {
-      if (rec.keys[i].down - rec.keys[i - 1].down > MAX_PAUSE_MS) {
-        return 'You paused in the middle. Type it in one smooth go.';
-      }
-    }
-    return null;
+  // The keys that ended up in the box, after Backspace fixes. The key typed
+  // right after a fix gets breakBefore, since the gap before it isn't natural.
+  function survivors() {
+    var stack = [], broke = false, fixes = 0;
+    rec.ops.forEach(function (op) {
+      if (op.bs) { if (stack.length) { stack.pop(); fixes++; broke = true; } return; }
+      stack.push({ down: op.key.down, up: op.key.up, ch: op.key.ch, breakBefore: broke });
+      broke = false;
+    });
+    return { keys: stack, fixes: fixes };
   }
 
-  function cleanKeys() {
-    var keys = rec.keys.map(function (k) { return { down: k.down, up: k.up }; });
-    var held = keys.filter(function (k) { return k.up !== null; }).map(function (k) { return k.up - k.down; });
-    held.sort(function (a, b) { return a - b; });
+  // Line the typed keys up with the phrase (edit distance). Each phrase
+  // letter gets a typed key (same or wrong letter) or null (left out).
+  function align(phrase, typed) {
+    var n = typed.length, m = phrase.length, D = [], i, j;
+    for (i = 0; i <= n; i++) { D.push([]); for (j = 0; j <= m; j++) D[i].push(i === 0 ? j : j === 0 ? i : 0); }
+    for (i = 1; i <= n; i++) for (j = 1; j <= m; j++) {
+      var c = typed[i - 1].ch === phrase[j - 1] ? 0 : 1;
+      D[i][j] = Math.min(D[i - 1][j] + 1, D[i][j - 1] + 1, D[i - 1][j - 1] + c);
+    }
+    var map = new Array(m), extraBefore = {};
+    i = n; j = m;
+    while (i > 0 || j > 0) {
+      if (i > 0 && j > 0 && D[i][j] === D[i - 1][j - 1] + (typed[i - 1].ch === phrase[j - 1] ? 0 : 1)) { map[j - 1] = typed[i - 1]; i--; j--; }
+      else if (i > 0 && D[i][j] === D[i - 1][j] + 1) { extraBefore[j] = true; i--; }   // an extra key
+      else { map[j - 1] = null; j--; }                                                // a letter left out
+    }
+    return { map: map, extraBefore: extraBefore, edits: D[n][m] };
+  }
+
+  function maxTypos(p) { return Math.max(1, Math.floor(p.length / 5)); }
+
+  // Turn what was typed into one keystroke per phrase letter, or explain why not.
+  function readAttempt(value) {
+    if (!value) return { problem: state.phrase ? 'Type the phrase first, then press Enter.' : 'Type any phrase first, then press Enter.' };
+    if (rec.tainted) return { problem: 'Only Backspace works for fixing typos here (no pasting or moving the cursor). Try once more.' };
+    var sv = survivors();
+    var text = sv.keys.map(function (k) { return k.ch === null ? '\u0000' : k.ch; }).join('');
+    if (sv.keys.length !== value.length) return { problem: 'Some keystrokes were missed. Try once more.' };
+    if (text.indexOf('\u0000') === -1 && text !== value) return { problem: 'Some keystrokes were missed. Try once more.' };
+    var phrase = state.phrase || value;
+    if (!state.phrase && (value.trim().length < 6 || value.length > 30)) return { problem: 'Pick something between 6 and 30 characters.' };
+    sv.keys.forEach(function (k, i) { if (k.ch === null) k.ch = value[i]; });
+    var a = align(phrase, sv.keys);
+    if (a.edits > maxTypos(phrase)) {
+      return { problem: 'That’s a bit too different from “' + phrase + '”. A typo or two is fine; give it another go.' };
+    }
+    var mapped = a.map.filter(Boolean);
+    var held = mapped.filter(function (k) { return k.up !== null; }).map(function (k) { return k.up - k.down; }).sort(function (x, y) { return x - y; });
     var typical = held.length ? held[Math.floor(held.length / 2)] : 90;
-    var t0 = keys[0].down;
-    return keys.map(function (k, i) {
-      var up = k.up === null ? k.down + typical : k.up;
-      return { down: k.down - t0, up: up - t0, ch: state.phrase[i] };
+    var t0 = mapped[0].down;
+    var keys = a.map.map(function (k, i) {
+      if (!k) return { missing: true, ch: phrase[i] };
+      return {
+        down: k.down - t0, up: (k.up === null ? k.down + typical : k.up) - t0, ch: phrase[i],
+        noDwell: k.up === null, breakBefore: k.breakBefore || !!a.extraBefore[i] || (i > 0 && !a.map[i - 1])
+      };
     });
+    // Give left-out letters a place on the chart (they don't count in scoring).
+    keys.forEach(function (k, i) {
+      if (!k.missing) return;
+      var prev = keys[i - 1], next = keys.slice(i + 1).filter(function (x) { return !x.missing; })[0];
+      k.down = prev ? prev.up + 20 : (next ? Math.max(0, next.down - typical - 20) : 0);
+      k.up = k.down + typical;
+    });
+    var f = K.features(keys);
+    var flights = f.slice(keys.length);
+    for (var x = 0; x < flights.length; x++) {
+      if (K.known(flights[x]) && flights[x] > MAX_PAUSE_MS) return { problem: 'You paused in the middle. Type it in one smooth go.' };
+    }
+    if (f.filter(K.known).length < 0.6 * f.length) return { problem: 'Too many fixes to read your rhythm. Try once more.' };
+    return { keys: keys, phrase: phrase, typos: a.edits + sv.fixes };
   }
 
   function submit() {
-    var problem = problemWith(input.value);
-    if (problem) {
-      say(problem, 'warn');
-      resetInput();
-      return;
-    }
-    if (!state.phrase) state.phrase = input.value;
-    var keys = cleanKeys();
+    var r = readAttempt(input.value);
     resetInput();
-    if (state.step === 1) addSample(keys); else addAttempt(keys);
+    if (r.problem) { say(r.problem, 'warn'); return; }
+    if (!state.phrase) state.phrase = r.phrase;
+    var note = r.typos ? ' (Typos are fine; I skipped the timing around them.)' : '';
+    if (state.step === 1) addSample(r.keys, note); else addAttempt(r.keys, note);
   }
 
   function resetInput() {
@@ -114,29 +167,29 @@
 
   /* ---------- Flow ---------- */
 
-  function addSample(keys) {
+  function addSample(keys, note) {
     state.samples.push(keys);
     var n = state.samples.length;
     if (n < TRAIN_COUNT) {
       var nudges = ['Got it. Again, at your natural pace.', 'Nice. Keep it natural — don’t try to be consistent.',
         'Good. A couple more.', 'Last one.'];
-      say(nudges[n - 1] || 'Again.', 'good');
+      say((nudges[n - 1] || 'Again.') + (note || ''), 'good');
       render();
       return;
     }
     state.model = K.train(state.samples);
     state.step = 2;
-    say('Learned your rhythm from ' + TRAIN_COUNT + ' tries — you’re ' + state.model.consistency + '.', 'good');
+    say('Learned your rhythm from ' + TRAIN_COUNT + ' tries — you’re ' + state.model.consistency + '.' + (note || ''), 'good');
     render();
   }
 
-  function addAttempt(keys) {
+  function addAttempt(keys, note) {
     var r = K.verify(state.model, keys);
     r.keys = keys;
     r.step = state.step;
     state.last = r;
     state.attempts.push(r);
-    clearMessage();
+    if (note) say(note.replace(/^ \(|\)$/g, ''), ''); else clearMessage();
     render();
   }
 
@@ -283,10 +336,10 @@
       r.keys.forEach(function (k, i) {
         var x0 = x(k.down);
         var w = k.up === null ? 6 : Math.max(3, x(k.up) - x0);
-        svg += '<rect class="key ' + r.cls + '" x="' + x0.toFixed(1) + '" y="' + y + '" width="' + w.toFixed(1) +
+        svg += '<rect class="key ' + r.cls + (k.missing ? ' missing' : '') + '" x="' + x0.toFixed(1) + '" y="' + y + '" width="' + w.toFixed(1) +
           '" height="' + rowH + '" rx="4"/>';
         var ch = k.ch !== undefined ? k.ch : state.phrase[i];
-        if (ch !== undefined && w >= 11) {
+        if (ch !== undefined && w >= 11 && !k.missing) {
           var light = r.cls && r.cls !== '';
           svg += '<text class="key-t' + (light ? ' light' : '') + '" x="' + (x0 + w / 2).toFixed(1) + '" y="' + (y + rowH / 2 + 4) + '">' +
             (ch === ' ' ? '␣' : esc(ch)) + '</text>';

@@ -16,6 +16,8 @@ Runs entirely in your browser. Nothing you type is sent or stored.
 
 A live chart shows every keystroke as a block, so you can see your own rhythm repeat.
 
+Typos are fine. Fix them with Backspace, or leave a small one in (about one per five characters): Keyprint lines your text up with the phrase and skips the timings around the mistake.
+
 ## How it works
 
 Keystroke dynamics is the study of *how* someone types, not *what* they type.
