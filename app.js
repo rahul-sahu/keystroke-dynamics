@@ -10,7 +10,7 @@
   var input = $('typing'), chart = $('chart');
 
   var state = {
-    phrase: 'open sesame',
+    phrase: '',
     step: 1,
     samples: [],
     model: null,
@@ -63,8 +63,9 @@
   $('submit').addEventListener('click', function () { submit(); input.focus(); });
 
   function problemWith(value) {
-    var p = state.phrase;
-    if (!value) return 'Type the phrase first, then press Enter.';
+    var p = state.phrase || value;
+    if (!value) return state.phrase ? 'Type the phrase first, then press Enter.' : 'Type any phrase first, then press Enter.';
+    if (!state.phrase && (value.trim().length < 6 || value.length > 30)) return 'Pick something between 6 and 30 characters.';
     if (value !== p) {
       return value.toLowerCase() === p.toLowerCase()
         ? 'Almost — check the capital letters and type it exactly as shown.'
@@ -99,6 +100,7 @@
       resetInput();
       return;
     }
+    if (!state.phrase) state.phrase = input.value;
     var keys = cleanKeys();
     resetInput();
     if (state.step === 1) addSample(keys); else addAttempt(keys);
@@ -153,6 +155,10 @@
     1: {
       title: 'Teach it your rhythm',
       text: function () {
+        if (!state.phrase) {
+          return 'Type any phrase you like (6 to 30 characters, not a real password) and press Enter. ' +
+            'You\u2019ll type it ' + TRAIN_COUNT + ' times, at your normal speed.';
+        }
         return 'Type <span class="phrase">' + esc(state.phrase) + '</span> and press Enter. ' +
           'Do it ' + TRAIN_COUNT + ' times, at your normal speed.';
       }
@@ -181,7 +187,7 @@
     });
     $('prompt-title').textContent = STEP_COPY[s].title;
     $('prompt-text').innerHTML = STEP_COPY[s].text();
-    input.placeholder = state.phrase;
+    input.placeholder = state.phrase || 'type anything\u2026';
 
     // progress
     var prog = $('progress');
@@ -192,7 +198,6 @@
     } else {
       prog.innerHTML = '<span>Pass mark: ' + THRESHOLD_PCT + '% match</span>';
     }
-    $('change-phrase').hidden = s !== 1 || state.samples.length > 0;
     $('reset').hidden = s === 1 && state.samples.length === 0;
 
     // result
@@ -317,30 +322,13 @@
   }
 
   function startOver(keepMessage) {
-    state.step = 1; state.samples = []; state.model = null; state.attempts = []; state.last = null;
+    state.step = 1; state.phrase = ''; state.samples = []; state.model = null; state.attempts = []; state.last = null;
     resetInput();
     if (!keepMessage) clearMessage();
     render();
   }
 
   $('reset').addEventListener('click', function () { startOver(); input.focus(); });
-
-  $('change-phrase').addEventListener('click', function () {
-    var f = $('phrase-form');
-    f.hidden = !f.hidden;
-    if (!f.hidden) { $('phrase-input').value = state.phrase; $('phrase-input').select(); $('phrase-input').focus(); }
-  });
-
-  $('phrase-form').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var v = $('phrase-input').value.replace(/^\s+|\s+$/g, '');
-    if (v.length < 6 || v.length > 30) { say('Pick something between 6 and 30 characters.', 'warn'); return; }
-    state.phrase = v;
-    $('phrase-form').hidden = true;
-    startOver(true);
-    say('New phrase set.', 'good');
-    input.focus();
-  });
 
   document.querySelectorAll('a[href="#demo"]').forEach(function (a) {
     a.addEventListener('click', function () { setTimeout(function () { input.focus({ preventScroll: true }); }, 400); });
