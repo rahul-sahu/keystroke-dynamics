@@ -120,6 +120,7 @@ ol li { margin-bottom: 6px; }
 #chart .key.attempt, #chart .key.live { fill: #000080; }
 #chart .key.attempt.no { fill: #c00000; }
 #chart .key.attempt.ok { fill: #006000; }
+#chart .key.missing { fill: none; stroke: #808080; stroke-dasharray: 3 2; }
 #chart .key-t { font: 11px "Courier New", Courier, monospace; fill: #000000; text-anchor: middle; pointer-events: none; }
 #chart .key-t.light { fill: #ffffff; }
 #chart .axis { stroke: #808080; }
